@@ -28,10 +28,14 @@ export async function apiFetch<T>(
   });
 
   if (!response.ok) {
-    throw new ApiError(
-      `API request failed with status ${response.status}`,
-      response.status
-    );
+    let message = `API request failed with status ${response.status}`;
+    try {
+      const body = (await response.json()) as { error?: string };
+      if (body?.error) message = body.error;
+    } catch {
+      // Ignore JSON parse failures on non-JSON error responses
+    }
+    throw new ApiError(message, response.status);
   }
 
   return response.json() as Promise<T>;
