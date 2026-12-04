@@ -38,6 +38,9 @@ export function StudyArena() {
 
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [mobilePane, setMobilePane] = useState<'learn' | 'practice'>('learn');
+  const [focusMode, setFocusMode] = useState<'none' | 'learn' | 'practice'>(
+    'none'
+  );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -45,6 +48,26 @@ export function StudyArena() {
   const health = useHealth();
   const progress = useProgress();
   const memory = useLearnerMemory();
+
+  // Escape key closes spotlight focus mode (or drawers)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (reviewOpen) {
+        setReviewOpen(false);
+        return;
+      }
+      if (memoryOpen) {
+        setMemoryOpen(false);
+        return;
+      }
+      if (focusMode !== 'none') {
+        setFocusMode('none');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [focusMode, memoryOpen, reviewOpen]);
 
   // 3-second AI cooldown timer
   useEffect(() => {
@@ -113,6 +136,7 @@ export function StudyArena() {
   const handleGenerateLesson = useCallback(
     async (level: LessonLevel) => {
       if (!activeTopic || cooldownSeconds > 0) return;
+      setFocusMode('learn');
       setLoadingLesson(true);
       setLessonError(null);
       try {
@@ -269,9 +293,13 @@ export function StudyArena() {
                   loadingLesson={loadingLesson}
                   lessonError={lessonError}
                   cooldownSeconds={cooldownSeconds}
+                  onToggleFocus={() => setFocusMode('learn')}
                   onChangeLanguage={handleChangeLanguage}
                   onGenerateLesson={(lvl) => void handleGenerateLesson(lvl)}
-                  onFocusPractice={() => setMobilePane('practice')}
+                  onFocusPractice={() => {
+                    setMobilePane('practice');
+                    setFocusMode('practice');
+                  }}
                   onQuizComplete={(score, total) =>
                     progress.awardQuizBonus(activeTopic.id, score, total)
                   }
@@ -290,6 +318,8 @@ export function StudyArena() {
                   reviewError={reviewError}
                   cooldownSeconds={cooldownSeconds}
                   hasReviewResult={review !== null}
+                  onToggleFocus={() => setFocusMode('practice')}
+                  onFocusEditor={() => setFocusMode('practice')}
                   onChangeCode={setCode}
                   onResetCode={() =>
                     setCode(activeTopic.starterCode[language] ?? '')
@@ -302,6 +332,64 @@ export function StudyArena() {
           )}
         </main>
       </div>
+
+      {/* Spotlight Pop-up Modal (Blurs background while interacting) */}
+      {activeTopic && focusMode !== 'none' && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6">
+          <div
+            className="fixed inset-0 bg-[#0D0F12]/75 backdrop-blur-md transition-opacity"
+            onClick={() => setFocusMode('none')}
+            aria-hidden="true"
+          />
+          <div
+            className={`relative z-10 w-full flex flex-col rounded-lg border border-[#333945] bg-[#0D0F12] shadow-2xl overflow-hidden ${
+              focusMode === 'learn'
+                ? 'max-w-3xl h-[86vh]'
+                : 'max-w-5xl h-[88vh]'
+            }`}
+          >
+            {focusMode === 'learn' ? (
+              <LearnPane
+                topic={activeTopic}
+                language={language}
+                lesson={lesson}
+                loadingLesson={loadingLesson}
+                lessonError={lessonError}
+                cooldownSeconds={cooldownSeconds}
+                isFocused
+                onToggleFocus={() => setFocusMode('none')}
+                onChangeLanguage={handleChangeLanguage}
+                onGenerateLesson={(lvl) => void handleGenerateLesson(lvl)}
+                onFocusPractice={() => {
+                  setMobilePane('practice');
+                  setFocusMode('practice');
+                }}
+                onQuizComplete={(score, total) =>
+                  progress.awardQuizBonus(activeTopic.id, score, total)
+                }
+              />
+            ) : (
+              <PracticeIdePane
+                language={language}
+                code={code}
+                problemStatement={activeTopic.problemStatement}
+                loadingReview={loadingReview}
+                reviewError={reviewError}
+                cooldownSeconds={cooldownSeconds}
+                hasReviewResult={review !== null}
+                isFocused
+                onToggleFocus={() => setFocusMode('none')}
+                onChangeCode={setCode}
+                onResetCode={() =>
+                  setCode(activeTopic.starterCode[language] ?? '')
+                }
+                onSubmitReview={() => void handleSubmitReview()}
+                onOpenReview={() => setReviewOpen(true)}
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Drawers */}
       <MemoryDrawer

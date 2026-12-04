@@ -27,6 +27,8 @@ interface LearnPaneProps {
   loadingLesson: boolean;
   lessonError: string | null;
   cooldownSeconds: number;
+  isFocused?: boolean;
+  onToggleFocus?: () => void;
   onChangeLanguage: (language: string) => void;
   onGenerateLesson: (level: LessonLevel) => void;
   onFocusPractice: () => void;
@@ -40,6 +42,8 @@ export function LearnPane({
   loadingLesson,
   lessonError,
   cooldownSeconds,
+  isFocused = false,
+  onToggleFocus,
   onChangeLanguage,
   onGenerateLesson,
   onFocusPractice,
@@ -51,7 +55,13 @@ export function LearnPane({
     activeTab === 'syntax' ? 'quick-syntax' : 'beginner';
 
   return (
-    <section className="flex flex-col h-full bg-[#0D0F12] border-b lg:border-b-0 lg:border-r border-[#232730] min-h-0">
+    <section
+      className={`flex flex-col h-full bg-[#0D0F12] min-h-0 transition-colors duration-150 ${
+        isFocused
+          ? ''
+          : 'border-b lg:border-b-0 lg:border-r border-[#232730] hover:bg-[#0F1216]'
+      }`}
+    >
       {/* Topic Header & Language Switcher */}
       <div className="p-4 border-b border-[#232730] space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -105,24 +115,35 @@ export function LearnPane({
             ))}
           </div>
 
-          {activeTab !== 'gfg' && (
-            <button
-              type="button"
-              disabled={loadingLesson || cooldownSeconds > 0}
-              onClick={() => onGenerateLesson(targetLevel)}
-              className="px-3 py-1.5 text-xs font-medium rounded bg-[#10B981] text-[#0D0F12] hover:bg-[#0EA572] transition-colors disabled:opacity-50 cursor-pointer shrink-0"
-            >
-              {loadingLesson
-                ? 'Building Deck...'
-                : cooldownSeconds > 0
-                  ? `Wait ${cooldownSeconds}s`
-                  : lesson
-                    ? 'Reload Deck'
-                    : activeTab === 'syntax'
-                      ? 'Syntax Cards'
-                      : 'Start Lesson Cards'}
-            </button>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {activeTab !== 'gfg' && (
+              <button
+                type="button"
+                disabled={loadingLesson || cooldownSeconds > 0}
+                onClick={() => onGenerateLesson(targetLevel)}
+                className="px-3 py-1.5 text-xs font-medium rounded bg-[#10B981] text-[#0D0F12] hover:bg-[#0EA572] transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+              >
+                {loadingLesson
+                  ? 'Building Deck...'
+                  : cooldownSeconds > 0
+                    ? `Wait ${cooldownSeconds}s`
+                    : lesson
+                      ? 'Reload Deck'
+                      : activeTab === 'syntax'
+                        ? 'Syntax Cards'
+                        : 'Start Lesson Cards'}
+              </button>
+            )}
+            {onToggleFocus && (
+              <button
+                type="button"
+                onClick={onToggleFocus}
+                className="px-2.5 py-1.5 text-xs font-mono text-[#8B929B] hover:text-[#E6E8EB] bg-[#16191F] border border-[#232730] rounded transition-colors cursor-pointer"
+              >
+                {isFocused ? 'Exit Focus (Esc)' : 'Focus'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

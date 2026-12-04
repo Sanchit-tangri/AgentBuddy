@@ -18,10 +18,14 @@ const MONACO_LANGUAGE_MAP: Record<string, string> = {
 interface PracticeIdePaneProps {
   language: string;
   code: string;
+  problemStatement?: string;
   loadingReview: boolean;
   reviewError: string | null;
   cooldownSeconds: number;
   hasReviewResult: boolean;
+  isFocused?: boolean;
+  onToggleFocus?: () => void;
+  onFocusEditor?: () => void;
   onChangeCode: (nextCode: string) => void;
   onResetCode: () => void;
   onSubmitReview: () => void;
@@ -31,10 +35,14 @@ interface PracticeIdePaneProps {
 export function PracticeIdePane({
   language,
   code,
+  problemStatement,
   loadingReview,
   reviewError,
   cooldownSeconds,
   hasReviewResult,
+  isFocused = false,
+  onToggleFocus,
+  onFocusEditor,
   onChangeCode,
   onResetCode,
   onSubmitReview,
@@ -43,7 +51,11 @@ export function PracticeIdePane({
   const monacoLanguage = MONACO_LANGUAGE_MAP[language] ?? 'plaintext';
 
   return (
-    <section className="flex flex-col h-full bg-[#0D0F12] min-h-0">
+    <section
+      className={`flex flex-col h-full bg-[#0D0F12] min-h-0 transition-colors duration-150 ${
+        isFocused ? '' : 'hover:bg-[#0F1216]'
+      }`}
+    >
       {/* Editor Toolbar */}
       <div className="px-4 py-2.5 border-b border-[#232730] bg-[#16191F] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -84,8 +96,28 @@ export function PracticeIdePane({
                 ? `Wait ${cooldownSeconds}s`
                 : 'Submit for Senior Review'}
           </button>
+          {onToggleFocus && (
+            <button
+              type="button"
+              onClick={onToggleFocus}
+              className="px-2.5 py-1 text-xs font-mono text-[#8B929B] hover:text-[#E6E8EB] bg-[#0D0F12] border border-[#232730] rounded transition-colors cursor-pointer"
+            >
+              {isFocused ? 'Exit Focus (Esc)' : 'Focus IDE'}
+            </button>
+          )}
         </div>
       </div>
+
+      {isFocused && problemStatement && (
+        <div className="mx-4 mt-3 px-3.5 py-2.5 rounded border border-[#232730] bg-[#16191F] flex items-start gap-2.5">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-[#10B981] shrink-0 mt-0.5">
+            Goal
+          </span>
+          <p className="text-xs text-[#E6E8EB] leading-relaxed">
+            {problemStatement}
+          </p>
+        </div>
+      )}
 
       {loadingReview && (
         <div className="mx-4 mt-3 p-2.5 rounded border border-[#232730] bg-[#16191F] flex items-center gap-3 animate-pulse">
@@ -101,8 +133,13 @@ export function PracticeIdePane({
       )}
 
       {/* Monaco Editor */}
-      <div className="flex-1 min-h-[320px] p-2">
-        <div className="h-full w-full rounded border border-[#232730] overflow-hidden">
+      <div
+        className="flex-1 min-h-[320px] p-2"
+        onMouseDown={() => {
+          if (!isFocused && onFocusEditor) onFocusEditor();
+        }}
+      >
+        <div className="h-full w-full rounded border border-[#232730] hover:border-[#3A404D] transition-colors overflow-hidden">
           <Editor
             height="100%"
             language={monacoLanguage}
