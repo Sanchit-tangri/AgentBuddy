@@ -87,6 +87,13 @@ export function PracticeIdePane({
         </div>
       </div>
 
+      {loadingReview && (
+        <div className="mx-4 mt-3 p-2.5 rounded border border-[#232730] bg-[#16191F] flex items-center gap-3 animate-pulse">
+          <div className="h-2 w-2 rounded-full bg-[#10B981]" />
+          <div className="h-2.5 w-48 rounded bg-[#232730]" />
+        </div>
+      )}
+
       {reviewError && (
         <div className="mx-4 mt-3 p-2.5 text-xs border border-red-900/60 bg-red-950/30 text-red-300 rounded">
           {reviewError}

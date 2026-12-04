@@ -14,6 +14,7 @@ import {
 } from './cacheService';
 import { buildContextBlock, updateProfile } from './memoryService';
 import { MemoryPatch } from '../types/learner';
+import { UpstreamAiError } from '../middleware/errorHandler';
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -46,6 +47,8 @@ function getClient(): OpenAI {
   return new OpenAI({
     apiKey,
     baseURL: process.env.NVIDIA_BASE_URL || 'https://integrate.api.nvidia.com/v1',
+    timeout: 25000,
+    maxRetries: 1,
   });
 }
 
@@ -61,22 +64,55 @@ export async function askNemotron(
   const client = getClient();
   const model = resolveModel(tier);
 
-  const completion = await client.chat.completions.create({
-    model,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    max_tokens: maxTokens,
-    temperature: 0.2,
-  });
+  try {
+    const extraParams =
+      tier !== 'architect'
+        ? { chat_template_kwargs: { enable_thinking: false } }
+        : {};
 
-  const content = completion.choices[0]?.message?.content?.trim();
-  if (!content) {
-    throw new Error('Empty response received from NVIDIA NIM.');
+    const completion = await client.chat.completions.create({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      max_tokens: maxTokens,
+      temperature: 0.2,
+      ...extraParams,
+    } as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming);
+
+    const message = completion.choices[0]?.message as
+      | { content?: string | null; reasoning_content?: string | null }
+      | undefined;
+    const content = (message?.content || message?.reasoning_content)?.trim();
+    if (!content) {
+      throw new UpstreamAiError('Empty response received from NVIDIA NIM.', 502);
+    }
+
+    return content;
+  } catch (err) {
+    if (err instanceof UpstreamAiError) throw err;
+
+    const status = (err as { status?: number })?.status;
+    if (status === 429) {
+      throw new UpstreamAiError(
+        'NVIDIA NIM rate limit reached (429). Please retry in a few seconds.',
+        429
+      );
+    }
+    const name = err instanceof Error ? err.name : '';
+    if (name.includes('Timeout') || name === 'AbortError') {
+      throw new UpstreamAiError(
+        'NVIDIA NIM request timed out. Please try again.',
+        504
+      );
+    }
+
+    throw new UpstreamAiError(
+      'AI mentor service is temporarily unavailable. Please retry shortly.',
+      503
+    );
   }
-
-  return content;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import { getTopicById } from '../services/curriculumService';
 import { reviewCode, teachTopic, ValidationError } from '../services/aiService';
 import { ExplainRequestBody, ReviewRequestBody } from '../types/learn.types';
@@ -32,7 +32,8 @@ function validateTopicAndLanguage(topicId?: string, language?: string) {
  */
 export async function handleExplainTopic(
   req: Request<unknown, unknown, Partial<ExplainRequestBody>>,
-  res: Response
+  res: Response,
+  next: NextFunction
 ): Promise<void> {
   const { topicId, language, level = 'beginner', userId = 'default' } =
     req.body ?? {};
@@ -47,8 +48,7 @@ export async function handleExplainTopic(
     const lesson = await teachTopic(check.topic, language!, level, userId);
     res.status(200).json(lesson);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to generate lesson.';
-    res.status(502).json({ error: message });
+    next(err);
   }
 }
 
@@ -57,7 +57,8 @@ export async function handleExplainTopic(
  */
 export async function handleReviewCode(
   req: Request<unknown, unknown, Partial<ReviewRequestBody>>,
-  res: Response
+  res: Response,
+  next: NextFunction
 ): Promise<void> {
   const { topicId, language, userCode, userId = 'default' } = req.body ?? {};
   const check = validateTopicAndLanguage(topicId, language);
@@ -86,7 +87,6 @@ export async function handleReviewCode(
       res.status(400).json({ error: err.message });
       return;
     }
-    const message = err instanceof Error ? err.message : 'Failed to review code.';
-    res.status(502).json({ error: message });
+    next(err);
   }
 }
