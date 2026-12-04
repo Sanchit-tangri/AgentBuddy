@@ -65,6 +65,11 @@ export async function askNemotron(
   const model = resolveModel(tier);
 
   try {
+    const extraParams =
+      tier !== 'architect'
+        ? { chat_template_kwargs: { enable_thinking: false } }
+        : {};
+
     const completion = await client.chat.completions.create({
       model,
       messages: [
@@ -73,9 +78,13 @@ export async function askNemotron(
       ],
       max_tokens: maxTokens,
       temperature: 0.2,
-    });
+      ...extraParams,
+    } as OpenAI.Chat.ChatCompletionCreateParamsNonStreaming);
 
-    const content = completion.choices[0]?.message?.content?.trim();
+    const message = completion.choices[0]?.message as
+      | { content?: string | null; reasoning_content?: string | null }
+      | undefined;
+    const content = (message?.content || message?.reasoning_content)?.trim();
     if (!content) {
       throw new UpstreamAiError('Empty response received from NVIDIA NIM.', 502);
     }
