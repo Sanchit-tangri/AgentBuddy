@@ -12,6 +12,8 @@ import {
   cacheStore,
   validateCodeSubmission,
 } from './cacheService';
+import { buildContextBlock, updateProfile } from './memoryService';
+import { MemoryPatch } from '../types/learner';
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -84,7 +86,8 @@ export async function askNemotron(
 export async function teachTopic(
   topic: Topic,
   language: string,
-  level: LessonLevel = 'beginner'
+  level: LessonLevel = 'beginner',
+  userId: string = 'default'
 ): Promise<LessonResponse> {
   const cacheKey = buildLessonCacheKey(topic.id, language);
   const cachedContent = await cacheStore.get<string>(cacheKey);
@@ -102,13 +105,15 @@ export async function teachTopic(
   }
 
   const tier: ModelTier = level === 'quick-syntax' ? 'fast' : 'coding';
+  const contextBlock = await buildContextBlock(userId);
 
   const systemPrompt =
-    'You are a concise Staff CS & Full-Stack Mentor. Explain clearly with zero fluff. ' +
+    'You are a concise Staff CS & Full-Stack Mentor. Explain clearly with zero fluff, adapting to the learner context. ' +
     'Include: 1) Core Concept from scratch, 2) Exact Syntax Breakdown with a minimal code snippet, ' +
-    '3) One Real-World Analogy, 4) Reference link provided.';
+    '3) One Real-World Analogy, 4) Next practice suggestion & Reference link provided.';
 
   const userPrompt =
+    `${contextBlock}\n\n` +
     `Topic: ${topic.title}\n` +
     `Summary: ${topic.summary}\n` +
     `Language/Framework: ${language}\n` +
@@ -129,6 +134,27 @@ export async function teachTopic(
   };
 }
 
+function parseMemoryPatch(raw: unknown): MemoryPatch | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const patch: MemoryPatch = {};
+
+  if (typeof obj.newStrength === 'string' && obj.newStrength.trim()) {
+    patch.newStrength = obj.newStrength.trim();
+  }
+  if (typeof obj.newWeakness === 'string' && obj.newWeakness.trim()) {
+    patch.newWeakness = obj.newWeakness.trim();
+  }
+  if (typeof obj.resolvedWeakness === 'string' && obj.resolvedWeakness.trim()) {
+    patch.resolvedWeakness = obj.resolvedWeakness.trim();
+  }
+  if (typeof obj.habitNote === 'string' && obj.habitNote.trim()) {
+    patch.habitNote = obj.habitNote.trim();
+  }
+
+  return Object.keys(patch).length > 0 ? patch : undefined;
+}
+
 function parseReviewJson(raw: string): CodeReviewResult {
   const cleaned = raw
     .replace(/^```json\s*/i, '')
@@ -147,18 +173,21 @@ function parseReviewJson(raw: string): CodeReviewResult {
       ? parsed.seniorHabits.map(String)
       : [],
     refactoredCode: String(parsed.refactoredCode ?? ''),
+    memoryPatch: parseMemoryPatch(parsed.memoryPatch),
   };
 }
 
 /**
  * Reviews user code against a topic's problem statement using the coding tier.
- * Pre-validates locally and caches by (topicId + language + sha256(userCode)).
+ * Pre-validates locally, injects rolling learner context, piggybacks memoryPatch,
+ * and caches by (topicId + language + sha256(userCode)).
  */
 export async function reviewCode(
   topic: Topic,
   language: string,
   userCode: string,
-  problemStatement: string
+  problemStatement: string,
+  userId: string = 'default'
 ): Promise<ReviewResponse> {
   const starterCode = topic.starterCode[language];
   const validation = validateCodeSubmission(userCode, starterCode);
@@ -170,6 +199,12 @@ export async function reviewCode(
   const cachedReview = await cacheStore.get<CodeReviewResult>(cacheKey);
 
   if (cachedReview) {
+    await updateProfile(userId, cachedReview.memoryPatch, {
+      completedTopic: topic.id,
+      language,
+      topicTitle: topic.title,
+      passed: cachedReview.passed,
+    });
     return {
       topicId: topic.id,
       language,
@@ -178,12 +213,17 @@ export async function reviewCode(
     };
   }
 
+  const contextBlock = await buildContextBlock(userId);
+
   const systemPrompt =
-    'You are a strict Senior Code Reviewer. Return ONLY valid JSON with exact keys: ' +
-    'passed (boolean), bugs (string[]), syntaxFeedback (string), cleanCodeSuggestion (string), ' +
-    'seniorHabits (string[]), refactoredCode (string). No markdown fences or extra prose.';
+    'You are a strict Senior Code Reviewer. Watch for repeated mistakes from Learner Context. ' +
+    'Return ONLY valid JSON with exact keys: passed (boolean), bugs (string[]), syntaxFeedback (string), ' +
+    'cleanCodeSuggestion (string), seniorHabits (string[]), refactoredCode (string), ' +
+    'memoryPatch (optional object with { newStrength?, newWeakness?, resolvedWeakness?, habitNote? }). ' +
+    'No markdown fences or extra prose.';
 
   const userPrompt =
+    `${contextBlock}\n\n` +
     `Topic: ${topic.title} (${language})\n` +
     `Problem: ${problemStatement}\n` +
     `Submitted Code:\n${userCode}`;
@@ -191,6 +231,12 @@ export async function reviewCode(
   const raw = await askNemotron('coding', systemPrompt, userPrompt, 1200);
   const result = parseReviewJson(raw);
   await cacheStore.set(cacheKey, result);
+  await updateProfile(userId, result.memoryPatch, {
+    completedTopic: topic.id,
+    language,
+    topicTitle: topic.title,
+    passed: result.passed,
+  });
 
   return {
     topicId: topic.id,

@@ -34,7 +34,8 @@ export async function handleExplainTopic(
   req: Request<unknown, unknown, Partial<ExplainRequestBody>>,
   res: Response
 ): Promise<void> {
-  const { topicId, language, level = 'beginner' } = req.body ?? {};
+  const { topicId, language, level = 'beginner', userId = 'default' } =
+    req.body ?? {};
   const check = validateTopicAndLanguage(topicId, language);
 
   if (check.error || !check.topic) {
@@ -43,7 +44,7 @@ export async function handleExplainTopic(
   }
 
   try {
-    const lesson = await teachTopic(check.topic, language!, level);
+    const lesson = await teachTopic(check.topic, language!, level, userId);
     res.status(200).json(lesson);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to generate lesson.';
@@ -58,7 +59,7 @@ export async function handleReviewCode(
   req: Request<unknown, unknown, Partial<ReviewRequestBody>>,
   res: Response
 ): Promise<void> {
-  const { topicId, language, userCode } = req.body ?? {};
+  const { topicId, language, userCode, userId = 'default' } = req.body ?? {};
   const check = validateTopicAndLanguage(topicId, language);
 
   if (check.error || !check.topic) {
@@ -76,7 +77,8 @@ export async function handleReviewCode(
       check.topic,
       language!,
       userCode,
-      check.topic.problemStatement
+      check.topic.problemStatement,
+      userId
     );
     res.status(200).json(review);
   } catch (err) {
