@@ -2,9 +2,12 @@ import OpenAI from 'openai';
 import { ModelTier, Topic } from '../types/curriculum.types';
 import {
   CodeReviewResult,
+  LessonCard,
   LessonLevel,
   LessonResponse,
+  McqQuestion,
   ReviewResponse,
+  StructuredLessonPayload,
 } from '../types/learn.types';
 import {
   buildLessonCacheKey,
@@ -115,8 +118,74 @@ export async function askNemotron(
   }
 }
 
+function parseJsonObject(raw: string): Record<string, unknown> {
+  const cleaned = raw
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) {
+    throw new UpstreamAiError(
+      'AI response did not contain valid JSON. Please retry.',
+      502
+    );
+  }
+
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1)) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    throw new UpstreamAiError(
+      'AI returned malformed JSON. Please retry.',
+      502
+    );
+  }
+}
+
+function parseLessonJson(raw: string): StructuredLessonPayload {
+  const parsed = parseJsonObject(raw) as {
+    cards?: Partial<LessonCard>[];
+    mcqs?: Partial<McqQuestion>[];
+  };
+
+  const cards: LessonCard[] = Array.isArray(parsed.cards)
+    ? parsed.cards.map((c) => ({
+        title: String(c.title ?? 'Concept'),
+        explanation: String(c.explanation ?? ''),
+        example: String(c.example ?? ''),
+        codeSnippet: String(c.codeSnippet ?? ''),
+      }))
+    : [];
+
+  const mcqs: McqQuestion[] = Array.isArray(parsed.mcqs)
+    ? parsed.mcqs.map((q) => ({
+        question: String(q.question ?? ''),
+        options: Array.isArray(q.options) ? q.options.map(String).slice(0, 4) : [],
+        correctIndex:
+          typeof q.correctIndex === 'number' && q.correctIndex >= 0 && q.correctIndex < 4
+            ? q.correctIndex
+            : 0,
+        explanation: String(q.explanation ?? ''),
+      }))
+    : [];
+
+  if (cards.length === 0 || mcqs.length === 0) {
+    throw new UpstreamAiError(
+      'AI returned an incomplete lesson deck. Please retry.',
+      502
+    );
+  }
+
+  return { cards, mcqs };
+}
+
 /**
- * Explains a topic from scratch with syntax breakdown, real-world analogy, and GeeksforGeeks reference.
+ * Generates Mimo-style bite-sized lesson cards (concept + example + snippet) and MCQ quiz cards.
  * Cached by (topicId + language).
  */
 export async function teachTopic(
@@ -126,16 +195,18 @@ export async function teachTopic(
   userId: string = 'default'
 ): Promise<LessonResponse> {
   const cacheKey = buildLessonCacheKey(topic.id, language);
-  const cachedContent = await cacheStore.get<string>(cacheKey);
+  const cachedPayload =
+    await cacheStore.get<StructuredLessonPayload>(cacheKey);
 
-  if (cachedContent) {
+  if (cachedPayload && Array.isArray(cachedPayload.cards)) {
     return {
       topicId: topic.id,
       topicTitle: topic.title,
       language,
       level,
       gfgUrl: topic.gfgUrl,
-      content: cachedContent,
+      cards: cachedPayload.cards,
+      mcqs: cachedPayload.mcqs,
       cached: true,
     };
   }
@@ -144,20 +215,22 @@ export async function teachTopic(
   const contextBlock = await buildContextBlock(userId);
 
   const systemPrompt =
-    'You are a concise Staff CS & Full-Stack Mentor. Explain clearly with zero fluff, adapting to the learner context. ' +
-    'Include: 1) Core Concept from scratch, 2) Exact Syntax Breakdown with a minimal code snippet, ' +
-    '3) One Real-World Analogy, 4) Next practice suggestion & Reference link provided.';
+    'You are a Mimo-style Staff CS & Full-Stack Mentor. Return ONLY valid JSON with exact keys: ' +
+    'cards (array of 3-4 bite-sized learning cards, each with { title, explanation, example, codeSnippet }), ' +
+    'mcqs (array of 3 multiple-choice quiz cards, each with { question, options (4 strings), correctIndex (0-3), explanation }). ' +
+    'Keep each card concise (2-4 sentences + short 3-8 line snippet). No markdown fences or extra prose.';
 
   const userPrompt =
     `${contextBlock}\n\n` +
     `Topic: ${topic.title}\n` +
     `Summary: ${topic.summary}\n` +
+    `Challenge Goal: ${topic.problemStatement}\n` +
     `Language/Framework: ${language}\n` +
-    `Level: ${level}\n` +
-    `Verified GeeksforGeeks Reference: ${topic.gfgUrl}`;
+    `Level: ${level}`;
 
-  const content = await askNemotron(tier, systemPrompt, userPrompt, 800);
-  await cacheStore.set(cacheKey, content);
+  const raw = await askNemotron(tier, systemPrompt, userPrompt, 1200);
+  const payload = parseLessonJson(raw);
+  await cacheStore.set(cacheKey, payload);
 
   return {
     topicId: topic.id,
@@ -165,7 +238,8 @@ export async function teachTopic(
     language,
     level,
     gfgUrl: topic.gfgUrl,
-    content,
+    cards: payload.cards,
+    mcqs: payload.mcqs,
     cached: false,
   };
 }
@@ -192,13 +266,7 @@ function parseMemoryPatch(raw: unknown): MemoryPatch | undefined {
 }
 
 function parseReviewJson(raw: string): CodeReviewResult {
-  const cleaned = raw
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/```\s*$/i, '')
-    .trim();
-
-  const parsed = JSON.parse(cleaned) as Partial<CodeReviewResult>;
+  const parsed = parseJsonObject(raw) as Partial<CodeReviewResult>;
 
   return {
     passed: Boolean(parsed.passed),

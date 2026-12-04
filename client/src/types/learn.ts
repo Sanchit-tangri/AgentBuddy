@@ -1,12 +1,27 @@
 export type LessonLevel = 'beginner' | 'intermediate' | 'quick-syntax';
 
+export interface LessonCard {
+  title: string;
+  explanation: string;
+  example: string;
+  codeSnippet: string;
+}
+
+export interface McqQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
 export interface LessonResponse {
   topicId: string;
   topicTitle: string;
   language: string;
   level: LessonLevel;
   gfgUrl: string;
-  content: string;
+  cards: LessonCard[];
+  mcqs: McqQuestion[];
   cached: boolean;
 }
 

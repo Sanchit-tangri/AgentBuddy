@@ -8,6 +8,7 @@ const STORAGE_KEY = 'axiom_study_progress_v1';
 const DEFAULT_PROGRESS: ProgressState = {
   xp: 0,
   completedTopicIds: [],
+  completedQuizIds: [],
 };
 
 function computeRank(xp: number): {
@@ -55,6 +56,9 @@ export function useProgress() {
           completedTopicIds: Array.isArray(parsed.completedTopicIds)
             ? parsed.completedTopicIds
             : [],
+          completedQuizIds: Array.isArray(parsed.completedQuizIds)
+            ? parsed.completedQuizIds
+            : [],
         });
       }
     } catch {
@@ -76,6 +80,7 @@ export function useProgress() {
       const firstTime = !progress.completedTopicIds.includes(topicId);
       const xpEarned = firstTime ? 50 : 10;
       const next: ProgressState = {
+        ...progress,
         xp: progress.xp + xpEarned,
         completedTopicIds: firstTime
           ? [...progress.completedTopicIds, topicId]
@@ -83,6 +88,23 @@ export function useProgress() {
       };
       persist(next);
       return { xpEarned, firstTime };
+    },
+    [persist, progress]
+  );
+
+  const awardQuizBonus = useCallback(
+    (topicId: string, score: number, total: number): number => {
+      const completedQuizzes = progress.completedQuizIds ?? [];
+      if (completedQuizzes.includes(topicId) || score < Math.ceil(total / 2)) {
+        return 0;
+      }
+      const xpEarned = 20;
+      persist({
+        ...progress,
+        xp: progress.xp + xpEarned,
+        completedQuizIds: [...completedQuizzes, topicId],
+      });
+      return xpEarned;
     },
     [persist, progress]
   );
@@ -96,5 +118,6 @@ export function useProgress() {
     nextThreshold,
     percent,
     awardTopicPass,
+    awardQuizBonus,
   };
 }

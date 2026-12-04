@@ -9,13 +9,31 @@ export interface ExplainRequestBody {
   userId?: string;
 }
 
-export interface LessonResponse {
+export interface LessonCard {
+  title: string;
+  explanation: string;
+  example: string;
+  codeSnippet: string;
+}
+
+export interface McqQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface StructuredLessonPayload {
+  cards: LessonCard[];
+  mcqs: McqQuestion[];
+}
+
+export interface LessonResponse extends StructuredLessonPayload {
   topicId: string;
   topicTitle: string;
   language: string;
   level: LessonLevel;
   gfgUrl: string;
-  content: string;
   cached: boolean;
 }
 

@@ -271,6 +271,10 @@ export function StudyArena() {
                   cooldownSeconds={cooldownSeconds}
                   onChangeLanguage={handleChangeLanguage}
                   onGenerateLesson={(lvl) => void handleGenerateLesson(lvl)}
+                  onFocusPractice={() => setMobilePane('practice')}
+                  onQuizComplete={(score, total) =>
+                    progress.awardQuizBonus(activeTopic.id, score, total)
+                  }
                 />
               </div>
 

@@ -56,7 +56,13 @@ export class PostgresCacheStore implements ICacheStore {
         'SELECT content FROM lesson_cache WHERE cache_key = $1',
         [key]
       );
-      return (res.rows[0]?.content as T | undefined) ?? null;
+      const raw = res.rows[0]?.content;
+      if (!raw) return null;
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        return raw as unknown as T;
+      }
     }
 
     if (key.startsWith('review:')) {
@@ -76,12 +82,15 @@ export class PostgresCacheStore implements ICacheStore {
 
     const parts = key.split(':');
     if (key.startsWith('lesson:') && parts.length >= 3) {
-      const [, topicId, language] = parts;
+      const topicId = parts[parts.length - 2];
+      const language = parts[parts.length - 1];
+      const serialized =
+        typeof value === 'string' ? value : JSON.stringify(value);
       await pool.query(
         `INSERT INTO lesson_cache (cache_key, topic_id, language, content)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (cache_key) DO UPDATE SET content = EXCLUDED.content`,
-        [key, topicId, language, String(value)]
+        [key, topicId, language, serialized]
       );
       return;
     }
@@ -110,7 +119,7 @@ export const cacheStore: ICacheStore = {
 };
 
 export function buildLessonCacheKey(topicId: string, language: string): string {
-  return `lesson:${topicId}:${language.toLowerCase()}`;
+  return `lesson:v2:${topicId}:${language.toLowerCase()}`;
 }
 
 export function hashCode(code: string): string {
