@@ -164,7 +164,18 @@ export function LearnPane({
               </div>
             )}
 
-            {lesson ? (
+            {loadingLesson ? (
+              <div
+                className="p-4 rounded border border-[#232730] bg-[#16191F] space-y-3 animate-pulse"
+                aria-label="Generating lesson"
+              >
+                <div className="h-3 w-1/3 rounded bg-[#232730]" />
+                <div className="h-2.5 w-full rounded bg-[#232730]" />
+                <div className="h-2.5 w-5/6 rounded bg-[#232730]" />
+                <div className="h-2.5 w-4/6 rounded bg-[#232730]" />
+                <div className="h-16 w-full rounded bg-[#0D0F12] border border-[#232730]" />
+              </div>
+            ) : lesson ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-mono text-[#8B929B]">
                   <span>

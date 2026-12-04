@@ -37,6 +37,7 @@ export function StudyArena() {
   const [xpAwarded, setXpAwarded] = useState<number | null>(null);
 
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [mobilePane, setMobilePane] = useState<'learn' | 'practice'>('learn');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -229,31 +230,70 @@ export function StudyArena() {
               </div>
             </div>
           ) : (
-            <div className="h-full grid grid-cols-1 lg:grid-cols-2 min-h-0 overflow-y-auto lg:overflow-hidden">
-              <LearnPane
-                topic={activeTopic}
-                language={language}
-                lesson={lesson}
-                loadingLesson={loadingLesson}
-                lessonError={lessonError}
-                cooldownSeconds={cooldownSeconds}
-                onChangeLanguage={handleChangeLanguage}
-                onGenerateLesson={(lvl) => void handleGenerateLesson(lvl)}
-              />
-              <PracticeIdePane
-                language={language}
-                code={code}
-                loadingReview={loadingReview}
-                reviewError={reviewError}
-                cooldownSeconds={cooldownSeconds}
-                hasReviewResult={review !== null}
-                onChangeCode={setCode}
-                onResetCode={() =>
-                  setCode(activeTopic.starterCode[language] ?? '')
-                }
-                onSubmitReview={() => void handleSubmitReview()}
-                onOpenReview={() => setReviewOpen(true)}
-              />
+            <div className="h-full flex flex-col lg:grid lg:grid-cols-2 min-h-0">
+              {/* Mobile / Tablet Pane Switcher */}
+              <div className="lg:hidden shrink-0 grid grid-cols-2 border-b border-[#232730] bg-[#16191F]">
+                <button
+                  type="button"
+                  onClick={() => setMobilePane('learn')}
+                  className={`py-2.5 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
+                    mobilePane === 'learn'
+                      ? 'border-[#10B981] text-[#E6E8EB]'
+                      : 'border-transparent text-[#8B929B]'
+                  }`}
+                >
+                  Learn
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobilePane('practice')}
+                  className={`py-2.5 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
+                    mobilePane === 'practice'
+                      ? 'border-[#10B981] text-[#E6E8EB]'
+                      : 'border-transparent text-[#8B929B]'
+                  }`}
+                >
+                  Practice IDE
+                </button>
+              </div>
+
+              <div
+                className={`${
+                  mobilePane === 'learn' ? 'flex' : 'hidden'
+                } lg:flex flex-col flex-1 min-h-0`}
+              >
+                <LearnPane
+                  topic={activeTopic}
+                  language={language}
+                  lesson={lesson}
+                  loadingLesson={loadingLesson}
+                  lessonError={lessonError}
+                  cooldownSeconds={cooldownSeconds}
+                  onChangeLanguage={handleChangeLanguage}
+                  onGenerateLesson={(lvl) => void handleGenerateLesson(lvl)}
+                />
+              </div>
+
+              <div
+                className={`${
+                  mobilePane === 'practice' ? 'flex' : 'hidden'
+                } lg:flex flex-col flex-1 min-h-0`}
+              >
+                <PracticeIdePane
+                  language={language}
+                  code={code}
+                  loadingReview={loadingReview}
+                  reviewError={reviewError}
+                  cooldownSeconds={cooldownSeconds}
+                  hasReviewResult={review !== null}
+                  onChangeCode={setCode}
+                  onResetCode={() =>
+                    setCode(activeTopic.starterCode[language] ?? '')
+                  }
+                  onSubmitReview={() => void handleSubmitReview()}
+                  onOpenReview={() => setReviewOpen(true)}
+                />
+              </div>
             </div>
           )}
         </main>

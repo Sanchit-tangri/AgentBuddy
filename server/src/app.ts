@@ -5,6 +5,7 @@ import healthRouter from './routes/health.routes';
 import curriculumRouter from './routes/curriculumRoutes';
 import learnRouter from './routes/learnRoutes';
 import memoryRouter from './routes/memoryRoutes';
+import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
 
@@ -23,5 +24,7 @@ app.use('/api', healthRouter);
 app.use('/api', curriculumRouter);
 app.use('/api', learnRouter);
 app.use('/api', memoryRouter);
+
+app.use(errorHandler);
 
 export default app;

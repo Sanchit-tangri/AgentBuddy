@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
+import { getPool } from '../db/pool';
 
 /**
  * Abstract cache interface so file-based storage can be swapped for PostgreSQL in Phase 5.
@@ -45,7 +46,68 @@ export class FileJsonCacheStore implements ICacheStore {
   }
 }
 
-export const cacheStore: ICacheStore = new FileJsonCacheStore();
+export class PostgresCacheStore implements ICacheStore {
+  async get<T>(key: string): Promise<T | null> {
+    const pool = getPool();
+    if (!pool) return null;
+
+    if (key.startsWith('lesson:')) {
+      const res = await pool.query<{ content: string }>(
+        'SELECT content FROM lesson_cache WHERE cache_key = $1',
+        [key]
+      );
+      return (res.rows[0]?.content as T | undefined) ?? null;
+    }
+
+    if (key.startsWith('review:')) {
+      const res = await pool.query<{ review_json: T }>(
+        'SELECT review_json FROM code_submissions WHERE cache_key = $1',
+        [key]
+      );
+      return res.rows[0]?.review_json ?? null;
+    }
+
+    return null;
+  }
+
+  async set<T>(key: string, value: T): Promise<void> {
+    const pool = getPool();
+    if (!pool) return;
+
+    const parts = key.split(':');
+    if (key.startsWith('lesson:') && parts.length >= 3) {
+      const [, topicId, language] = parts;
+      await pool.query(
+        `INSERT INTO lesson_cache (cache_key, topic_id, language, content)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (cache_key) DO UPDATE SET content = EXCLUDED.content`,
+        [key, topicId, language, String(value)]
+      );
+      return;
+    }
+
+    if (key.startsWith('review:') && parts.length >= 4) {
+      const [, topicId, language, codeHash] = parts;
+      const passed = Boolean((value as { passed?: boolean })?.passed);
+      await pool.query(
+        `INSERT INTO code_submissions (cache_key, user_id, topic_id, language, code_hash, passed, review_json)
+         VALUES ($1, 'default', $2, $3, $4, $5, $6)
+         ON CONFLICT (cache_key) DO NOTHING`,
+        [key, topicId, language, codeHash, passed, JSON.stringify(value)]
+      );
+    }
+  }
+}
+
+const fileCacheStore = new FileJsonCacheStore();
+const pgCacheStore = new PostgresCacheStore();
+
+export const cacheStore: ICacheStore = {
+  get: <T>(key: string) =>
+    getPool() ? pgCacheStore.get<T>(key) : fileCacheStore.get<T>(key),
+  set: <T>(key: string, value: T) =>
+    getPool() ? pgCacheStore.set<T>(key, value) : fileCacheStore.set<T>(key, value),
+};
 
 export function buildLessonCacheKey(topicId: string, language: string): string {
   return `lesson:${topicId}:${language.toLowerCase()}`;

@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
+import { getPool } from '../db/pool';
 import {
   LearnerLevel,
   LearnerProfile,
@@ -56,7 +57,97 @@ export class FileJsonMemoryStore implements ILearnerMemoryStore {
   }
 }
 
-export const memoryStore: ILearnerMemoryStore = new FileJsonMemoryStore();
+export class PostgresMemoryStore implements ILearnerMemoryStore {
+  async get(userId: string): Promise<LearnerProfile | null> {
+    const pool = getPool();
+    if (!pool) return null;
+
+    const res = await pool.query<{
+      completed_topics: string[];
+      preferred_languages: string[];
+      strengths: string[];
+      weaknesses: string[];
+      recurring_habits_to_fix: string[];
+      current_level: LearnerLevel;
+      recent_summary: string;
+    }>(
+      `SELECT completed_topics, preferred_languages, strengths, weaknesses,
+              recurring_habits_to_fix, current_level, recent_summary
+       FROM learner_profiles WHERE user_id = $1`,
+      [userId]
+    );
+
+    const row = res.rows[0];
+    if (!row) return null;
+
+    return {
+      completedTopics: row.completed_topics,
+      preferredLanguages: row.preferred_languages,
+      strengths: row.strengths,
+      weaknesses: row.weaknesses,
+      recurringHabitsToFix: row.recurring_habits_to_fix,
+      currentLevel: row.current_level,
+      recentSummary: row.recent_summary,
+    };
+  }
+
+  async set(userId: string, profile: LearnerProfile): Promise<void> {
+    const pool = getPool();
+    if (!pool) return;
+
+    await pool.query(
+      'INSERT INTO users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING',
+      [userId]
+    );
+
+    await pool.query(
+      `INSERT INTO learner_profiles (
+         user_id, completed_topics, preferred_languages, strengths,
+         weaknesses, recurring_habits_to_fix, current_level, recent_summary, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         completed_topics = EXCLUDED.completed_topics,
+         preferred_languages = EXCLUDED.preferred_languages,
+         strengths = EXCLUDED.strengths,
+         weaknesses = EXCLUDED.weaknesses,
+         recurring_habits_to_fix = EXCLUDED.recurring_habits_to_fix,
+         current_level = EXCLUDED.current_level,
+         recent_summary = EXCLUDED.recent_summary,
+         updated_at = NOW()`,
+      [
+        userId,
+        profile.completedTopics,
+        profile.preferredLanguages,
+        profile.strengths,
+        profile.weaknesses,
+        profile.recurringHabitsToFix,
+        profile.currentLevel,
+        profile.recentSummary,
+      ]
+    );
+
+    for (const topicId of profile.completedTopics) {
+      await pool.query(
+        `INSERT INTO progress (user_id, topic_id, xp)
+         VALUES ($1, $2, 50)
+         ON CONFLICT (user_id, topic_id) DO NOTHING`,
+        [userId, topicId]
+      );
+    }
+  }
+}
+
+const fileMemoryStore = new FileJsonMemoryStore();
+const pgMemoryStore = new PostgresMemoryStore();
+
+export const memoryStore: ILearnerMemoryStore = {
+  get: (userId: string) =>
+    getPool() ? pgMemoryStore.get(userId) : fileMemoryStore.get(userId),
+  set: (userId: string, profile: LearnerProfile) =>
+    getPool()
+      ? pgMemoryStore.set(userId, profile)
+      : fileMemoryStore.set(userId, profile),
+};
 
 function createDefaultProfile(): LearnerProfile {
   return {
