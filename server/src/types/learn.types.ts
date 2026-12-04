@@ -1,9 +1,12 @@
+import { MemoryPatch } from './learner';
+
 export type LessonLevel = 'beginner' | 'intermediate' | 'quick-syntax';
 
 export interface ExplainRequestBody {
   topicId: string;
   language: string;
   level?: LessonLevel;
+  userId?: string;
 }
 
 export interface LessonResponse {
@@ -20,6 +23,7 @@ export interface ReviewRequestBody {
   topicId: string;
   language: string;
   userCode: string;
+  userId?: string;
 }
 
 export interface CodeReviewResult {
@@ -29,6 +33,7 @@ export interface CodeReviewResult {
   cleanCodeSuggestion: string;
   seniorHabits: string[];
   refactoredCode: string;
+  memoryPatch?: MemoryPatch;
 }
 
 export interface ReviewResponse extends CodeReviewResult {

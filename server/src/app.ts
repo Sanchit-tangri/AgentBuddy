@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import healthRouter from './routes/health.routes';
 import curriculumRouter from './routes/curriculumRoutes';
 import learnRouter from './routes/learnRoutes';
+import memoryRouter from './routes/memoryRoutes';
 
 const app = express();
 
@@ -21,5 +22,6 @@ app.use(express.json());
 app.use('/api', healthRouter);
 app.use('/api', curriculumRouter);
 app.use('/api', learnRouter);
+app.use('/api', memoryRouter);
 
 export default app;
